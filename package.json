@@ -28,7 +28,7 @@
     "guide:shots": "node scripts/guide-shots.js",
     "docs": "node scripts/docs.js",
     "docs:index": "node scripts/docs.js --index",
-    "build": "vite build && node editor/standalone.js",
+    "build": "vite build && node scripts/check-web-build.js && vite build --config vite.offline.config.js && node editor/standalone.js",
     "build:pages": "npm run build && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('dist/TreeGen.html', 'index.html')\"",
     "test": "node --test test/*.test.js",
     "test:studies": "node test/gpu.js --editor --studies && node test/gpu.js --editor --studies --mobile",

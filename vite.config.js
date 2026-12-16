@@ -19,5 +19,10 @@ export default {
     // Arena's sandbox preview host is dynamic, so allow the preview domain without disabling Vite's host check.
     allowedHosts: ['.e2b.app'],
   },
-  build: { outDir: '../dist', emptyOutDir: true, assetsInlineLimit: 100000 },
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    // Keep the gallery thumbnails outside the initial JS bundle; the offline build overrides this.
+    assetsInlineLimit: 0,
+  },
 }
