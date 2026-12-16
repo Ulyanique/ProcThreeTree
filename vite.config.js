@@ -15,5 +15,9 @@ export default {
   ],
   root: 'editor',
   base: './',
+  server: {
+    // Arena's sandbox preview host is dynamic, so allow the preview domain without disabling Vite's host check.
+    allowedHosts: ['.e2b.app'],
+  },
   build: { outDir: '../dist', emptyOutDir: true, assetsInlineLimit: 100000 },
 }
