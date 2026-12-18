@@ -30,12 +30,27 @@ assert.equal(
 )
 const inlineWebpCount = (js.match(/data:image\/webp;base64,/g) ?? []).length
 assert.ok(
-  inlineWebpCount <= 10,
-  `Initial JavaScript embeds ${inlineWebpCount} WebP images; keep gallery thumbnails external`,
+  inlineWebpCount <= 2,
+  `Initial JavaScript embeds ${inlineWebpCount} WebP images; keep gallery thumbnails and bark textures external`,
 )
 assert.ok(
-  jsBytes <= 12 * 1024 * 1024,
-  `Initial JavaScript is ${jsBytes} bytes; keep it below the 12 MiB budget or split it further`,
+  !js.includes('text/javascript;charset=utf-8'),
+  'The initial JavaScript embeds an inline worker blob; keep generation, forest and trace workers external',
+)
+assert.ok(
+  !js.includes('data:application/octet-stream;base64'),
+  'The initial JavaScript embeds the tree prompt model; keep the binary as an external asset',
+)
+const workerChunks = [...emittedAssets].filter(
+  (file) => file.endsWith('.js') && file !== jsPath.split('/').pop(),
+)
+assert.ok(
+  workerChunks.length >= 3,
+  `Expected the generation, forest planning, baking and trace workers as separate bundles, found ${workerChunks.length}`,
+)
+assert.ok(
+  jsBytes <= 7 * 1024 * 1024,
+  `Initial JavaScript is ${jsBytes} bytes; keep it below the 7 MiB budget or split it further`,
 )
 
 console.log(
