@@ -2,7 +2,8 @@ import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import TraceWorker from './worker.js?worker&inline'
 import { traceInput } from './bvh.js'
-import { createTracer, defaults } from './renderer.js'
+import { createTracer } from './renderer.js'
+import { defaults } from './options.js'
 
 // A single viewport and WebGL context are shared with the interactive scene.
 // Only geometry changes invalidate the worker's acceleration data.

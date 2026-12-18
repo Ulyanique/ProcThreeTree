@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { strToU8, zipSync } from 'fflate'
 import { groundSettings, groundRanges, grassPresets, soils, generateGroundMaps } from '../src/ground.js'
 import { grassReferences, sources } from '../src/studies/sources.js'
@@ -37,6 +36,7 @@ async function tileGLB(tile, maps) {
     }
     group.add(copy)
   }
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
   return new Uint8Array(await new GLTFExporter().parseAsync(group, { binary: true }))
 }
 async function saveTile(p, tile, n, pack) {

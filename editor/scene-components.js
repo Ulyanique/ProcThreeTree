@@ -105,11 +105,19 @@ export function sceneComponents(ctx) {
     grass: grassSource,
     mips: mipsSource,
   }
-  ctx.templates = Object.fromEntries(
-    Object.entries(
-      import.meta.glob('./engines/templates/*', { query: '?raw', import: 'default', eager: true }),
-    ).map(([path, text]) => [path.split('/').pop(), text]),
-  )
+  ctx.templates = null
+  ctx.loadTemplates = async () => {
+    if (ctx.templates) return ctx.templates
+    const entries = Object.entries(
+      // Non-eager: the ~250 KB of engine templates ship as separate files and load
+      // only when a scene is exported for an engine.
+      import.meta.glob('./engines/templates/*', { query: '?raw', import: 'default' }),
+    )
+    ctx.templates = Object.fromEntries(
+      await Promise.all(entries.map(async ([path, load]) => [path.split('/').pop(), await load()])),
+    )
+    return ctx.templates
+  }
   ctx.bakeMaterial = bakeMaterial
   ctx.runtimeSource = `(() => {\n${runtime.replace(/^export /gm, '')}\nreturn createRuntime\n})()`
   const exporter = mount('export', publish)

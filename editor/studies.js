@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { studyReference, compareStudy } from '../src/studies/index.js'
+import { studyMatch } from '../src/studies/matches.js'
 import { createTree } from '../src/tree.js'
 import { lights, frame } from './studio.js'
 import { snapshot } from './compare.js'
@@ -41,7 +41,7 @@ export function studyButton(name, open) {
   const button = document.createElement('button')
   button.id = 'fieldReview'
   button.innerHTML = svg('TableProperties') + 'Field references'
-  add(button, 'span', label[studyReference(name).match])
+  add(button, 'span', label[studyMatch(name)])
   button.onclick = open
   return button
 }
@@ -301,11 +301,13 @@ export function reviewStudy(tree, notify) {
   dialog.showModal()
   const initial = JSON.stringify(tree.recipe)
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
+    requestAnimationFrame(async () => {
       if (!dialog.open) return
       try {
         if (initial !== JSON.stringify(tree.recipe))
           throw Error('Model changed. Reopen field references.')
+        const { compareStudy } = await import('../src/studies/index.js')
+        if (!dialog.open) return
         const r = compareStudy(tree.recipe)
         const changed = r.edited
         get('.studyViewport').classList.toggle('paired', changed)

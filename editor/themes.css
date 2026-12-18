@@ -608,3 +608,57 @@
     width: 27px;
   }
 }
+
+/* Editor UI deliberately uses a neutral grayscale regardless of legacy theme IDs.
+   Keep IDs valid so saved preferences and shared URLs remain compatible. */
+:root[data-theme],
+.themeSample[data-theme] {
+  color-scheme: light;
+  --base: #f7f7f7;
+  --ink: #202020;
+  --muted: #666;
+  --line: #d5d5d5;
+  --well: #ebebeb;
+  --accent: #303030;
+  --second: #303030;
+  --soft: #e5e5e5;
+  --hover-accent: #dcdcdc;
+  --label: #383838;
+  --control: #eee;
+  --edge: #bcbcbc;
+  --outline: #777;
+  --float: rgb(247 247 247 / 96%);
+}
+:root.dark[data-theme] {
+  color-scheme: dark;
+  --base: #191919;
+  --ink: #ededed;
+  --muted: #aaa;
+  --line: #3d3d3d;
+  --well: #252525;
+  --accent: #e0e0e0;
+  --second: #e0e0e0;
+  --soft: #303030;
+  --hover-accent: #3a3a3a;
+  --label: #dedede;
+  --control: #292929;
+  --edge: #555;
+  --outline: #aaa;
+  --float: rgb(30 30 30 / 96%);
+}
+/* Seasonal decoration is kept, but it follows the same neutral palette. */
+:root[data-theme='christmas'] #stage:not([data-env]) {
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 78%, #56565666, transparent 70%),
+    linear-gradient(#161616, #303030 58%, #494949 80%, #383838);
+}
+:root[data-theme='christmas'] #stage[data-lit] {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 74%, #44444459, transparent 72%),
+    linear-gradient(#101010, #252525 60%, #414141 82%, #303030);
+}
+:root[data-theme] #snow,
+:root[data-theme='christmas'].festive body > header::before,
+:root[data-theme='christmas'].festive body > header::after {
+  filter: grayscale(1);
+}
