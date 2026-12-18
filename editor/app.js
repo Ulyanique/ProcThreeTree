@@ -300,6 +300,10 @@ const busy = (flag) => {
   $('busy').hidden = !flag
   $('stage').setAttribute('aria-busy', String(flag))
 }
+const finishStartup = () => {
+  const loader = $('startupLoader')
+  if (loader) loader.hidden = true
+}
 
 const nextPaint = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -910,12 +914,14 @@ function rebuild(fit = false) {
         // frame loop has not drawn its first view of the model yet.
         effects.enable(effectsAvailable())
         busy(false)
+        finishStartup()
         if (previousHeight) projects.remember()
       }
     })
     .catch((e) => {
       if (current === job) {
         busy(false)
+        finishStartup()
         notify('Generation failed. ' + e.message)
         if (tree) {
           recipe = { ...tree.recipe }

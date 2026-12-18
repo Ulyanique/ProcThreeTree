@@ -45,6 +45,7 @@
     "test:scene": "node test/gpu.js --editor --scene-designer",
     "test:editor": "node test/gpu.js --editor && npm run test:growth",
     "test:panels": "node test/gpu.js --editor --mobile && node test/gpu.js --editor --impostors && node test/gpu.js --editor --impostors --mobile && node test/gpu.js --editor --effects",
+    "check:upstream": "node scripts/check-upstream.js",
     "library:stats": "node scripts/library-stats.js",
     "release:pack": "node scripts/release.js"
   },
