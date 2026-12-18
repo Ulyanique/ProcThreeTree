@@ -59,6 +59,11 @@ assert.ok(
   !js.includes('Abies alba\":{tallo:{heightM:28'),
   'The initial JavaScript must not embed the field observation table',
 )
+for (const prefix of ['preview-', 'GLTFExporter-', 'USDZExporter-', 'PLYExporter-', 'STLExporter-'])
+  assert.ok(
+    [...emittedAssets].some((file) => file.startsWith(prefix) && file.endsWith('.js')),
+    `Expected the on-demand ${prefix.slice(0, -1)} chunk`,
+  )
 assert.ok(
   jsBytes <= 4 * 1024 * 1024,
   `Initial JavaScript is ${jsBytes} bytes; keep it below the 4 MiB budget or split it further`,

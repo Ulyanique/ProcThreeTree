@@ -3,7 +3,6 @@ import { getForestBuffers } from '../../src/forest/buffers.js'
 import { exportGroup } from '../export.js'
 import { tangentSpace, visibleGeometry } from '../model-export.js'
 import { exportCutout } from '../preferences.js'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import * as T from 'three'
 
 export function meshletBundle(forest) {
@@ -113,5 +112,6 @@ export async function forestGLB(forest, { ground, progress } = {}) {
     tangentSpace(geometry)
   }
   if (ground && !ground.geometry.attributes.trail) group.add(gardenMesh(ground))
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
   return new GLTFExporter().parseAsync(group, { binary: true, includeCustomExtensions: true })
 }

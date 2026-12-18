@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { endGrain, splitWood } from './wood-cut.js'
 import { ageWood } from './wood-age.js'
 import { settleWood } from './wood-physics.js'
@@ -72,9 +71,12 @@ export function piece(group, name, fixed = false, parent, local = false) {
     geometry.computeBoundingBox()
     const normal = new T.Vector3().fromBufferAttribute(geometry.attributes.normal, 0).toArray()
     const long = [0, 1, 2].reduce((a, b) => (Math.abs(normal[b]) > Math.abs(normal[a]) ? b : a))
-    const [low, high, capLow, capHigh] = [box.min, box.max, geometry.boundingBox.min, geometry.boundingBox.max].map(
-      (v) => v.toArray(),
-    )
+    const [low, high, capLow, capHigh] = [
+      box.min,
+      box.max,
+      geometry.boundingBox.min,
+      geometry.boundingBox.max,
+    ].map((v) => v.toArray())
     const limbed = [0, 1, 2].some(
       (i) => i !== long && high[i] - low[i] > 1.8 * Math.max(0.02, capHigh[i] - capLow[i]),
     )
@@ -351,6 +353,7 @@ export async function woodGLB(groups, placement) {
       mesh.name = name
       result.add(mesh)
     }
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
     return new Uint8Array(await new GLTFExporter().parseAsync(result, { binary: true }))
   } finally {
     for (const { geometries } of batches.values()) for (const g of geometries) g.dispose()

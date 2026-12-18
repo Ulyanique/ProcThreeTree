@@ -87,8 +87,7 @@ import {
   createTreeColliders,
   createMeshLOD,
 } from '../src/index.js'
-import { pathPreview } from './trace/preview.js'
-import { skyNames, groundNames } from './trace/renderer.js'
+import { defaults as traceDefaults, skyNames, groundNames } from './trace/options.js'
 import { generator } from './generate.js'
 import { studioLights, frame, floor, createScaleFigure, axes } from './studio.js'
 import silhouette from './images/human-silhouette.png?inline'
@@ -152,24 +151,75 @@ const startOnBark = ['bark', 'join'].includes(params.get('view'))
 const initialLight = { angle: -48, elevation: startOnBark ? 17 : 48, power: 3.55, sky: 1.59 }
 const light = { ...initialLight, sky: 1.88, rimPower: 1.05, bounce: 0.86 }
 const traceLight = { ...initialLight }
-const path = pathPreview(
-  renderer,
-  camera,
-  traceLight,
-  (label, progress) => {
-    const chip = $('samples')
-    if (chip.textContent !== label) chip.textContent = label
-    chip.style.setProperty('--progress', Math.round(progress * 100) + '%')
+let pathEngine, pathLoading
+const path = {
+  settings: { ...traceDefaults },
+  get active() {
+    return pathEngine?.active ?? false
   },
-  (message) => {
-    meshMode()
-    notify(message)
+  get custom() {
+    return pathEngine?.custom ?? false
   },
-  () => frameLoop.invalidate(),
-)
+  get running() {
+    return pathEngine?.running ?? false
+  },
+  prepare(...args) {
+    return pathEngine?.prepare(...args)
+  },
+  frame(...args) {
+    return pathEngine?.frame(...args)
+  },
+  invalidate(...args) {
+    return pathEngine?.invalidate(...args)
+  },
+  release(...args) {
+    return pathEngine?.release(...args)
+  },
+  snapshot(...args) {
+    return pathEngine?.snapshot(...args)
+  },
+  loadSky(...args) {
+    return pathEngine?.loadSky(...args)
+  },
+  pause(...args) {
+    return pathEngine?.pause(...args)
+  },
+  reset(...args) {
+    return pathEngine?.reset(...args)
+  },
+}
+function loadPathPreview() {
+  if (!pathLoading)
+    pathLoading = import('./trace/preview.js')
+      .then(({ pathPreview }) => {
+        pathEngine = pathPreview(
+          renderer,
+          camera,
+          traceLight,
+          (label, progress) => {
+            const chip = $('samples')
+            if (chip.textContent !== label) chip.textContent = label
+            chip.style.setProperty('--progress', Math.round(progress * 100) + '%')
+          },
+          (message) => {
+            meshMode()
+            notify(message)
+          },
+          () => frameLoop.invalidate(),
+        )
+        Object.assign(pathEngine.settings, path.settings)
+        path.settings = pathEngine.settings
+        return pathEngine
+      })
+      .catch((error) => {
+        pathLoading = null
+        throw error
+      })
+  return pathLoading
+}
 $('samples').onclick = () => path.pause()
 $('trace').onclick = async () => {
-  if (await ready()) traceMode()
+  if (await ready()) await traceMode()
 }
 const windSettings = { strength: 0.78, flutter: 1, flutterHz: 0, speed: 1, direction: 0 }
 let tree,
@@ -789,7 +839,7 @@ function rebuild(fit = false) {
   busy(true)
   const then = performance.now()
   current = generate(snapshot)
-    .then((result) => {
+    .then(async (result) => {
       if (!result) return
       if (tree && (!atlasView || !sameSpecies || timeline?.playing || lod.system === 'none'))
         meshMode(true, true)
@@ -810,7 +860,9 @@ function rebuild(fit = false) {
       $('shaderWind').disabled = $('rig').disabled = isRigid(tree.recipe)
       $('leafTransforms').disabled = !tree.children[1].geometry.leafFrames?.length
       $('rig').title = $('rig').disabled ? 'Choose a tree or flexible plant for a skeleton' : ''
-      if (path.active || (!previousHeight && params.get('view') === 'path')) path.prepare(tree)
+      const startInTrace = !previousHeight && params.get('view') === 'path'
+      if (startInTrace) await loadPathPreview()
+      if (path.active || startInTrace) path.prepare(tree)
       if (tab === 'scene') inspector()
       for (const child of tree.children) child.material.wireframe = $('wire').classList.contains('lit')
       // Read the live pose after the worker finishes so input during generation counts.
@@ -912,8 +964,8 @@ function step(from, to) {
   loadSettings(edit.settings)
   apply(edit.recipe, false)
 }
-$('undo').onclick = () => designer?.active ? designer.undo() : step(undo, redo)
-$('redo').onclick = () => designer?.active ? designer.redo() : step(redo, undo)
+$('undo').onclick = () => (designer?.active ? designer.undo() : step(undo, redo))
+$('redo').onclick = () => (designer?.active ? designer.redo() : step(redo, undo))
 $('reset').onclick = () =>
   apply({
     species: recipe.species,
@@ -1257,7 +1309,7 @@ function lodPanel(root) {
   return enabled
 }
 
-function traceMode() {
+async function traceMode() {
   if (!tree) return
   if (path.active) {
     $('sceneTab').click()
@@ -1266,6 +1318,12 @@ function traceMode() {
   meshMode()
   restMotion(['spin', 'wire', 'wind'])
   if (plantFocus && isolate && plantFocus !== 'bloom') resetView()
+  try {
+    await loadPathPreview()
+  } catch {
+    notify('Could not load path tracing. Reload the editor and try again.')
+    return
+  }
   path.prepare(tree)
   relight()
   if (path.active) {
@@ -1515,11 +1573,18 @@ function renderInspector() {
   }
   if (tab === 'shape') {
     if (phenologyId(recipe.species)) {
-      plantCalendar(root, recipe, 'calendarOn', (done) => {
-        clearTimeout(pending)
-        if (done) return rebuild()
-        pending = setTimeout(() => rebuild(), 110)
-      }, record, flush)
+      plantCalendar(
+        root,
+        recipe,
+        'calendarOn',
+        (done) => {
+          clearTimeout(pending)
+          if (done) return rebuild()
+          pending = setTimeout(() => rebuild(), 110)
+        },
+        record,
+        flush,
+      )
     }
     const habit = document.createElement('div')
     habit.id = 'habit'
@@ -2124,7 +2189,12 @@ const woods = forestController({
 })
 let specimenBeforeScene
 designer = sceneDesigner({
-  renderer, camera, controls, invalidate, notify, historyChanged: history,
+  renderer,
+  camera,
+  controls,
+  invalidate,
+  notify,
+  historyChanged: history,
   editRecipe(value) {
     specimenBeforeScene = { ...snapshotEdit(), undo: undo.splice(0), redo: redo.splice(0) }
     meshMode(true)
@@ -2180,7 +2250,11 @@ $('forest').onclick = () => {
   if (!woods.active) return enterForest()
 }
 const filename = () =>
-  designer.active ? 'scene' : woods.active ? woods.name : recipe.species.toLowerCase().replaceAll(' ', '-') + '-' + recipe.seed
+  designer.active
+    ? 'scene'
+    : woods.active
+      ? woods.name
+      : recipe.species.toLowerCase().replaceAll(' ', '-') + '-' + recipe.seed
 function loadSettings(value) {
   delete lod.thresholds
   Object.assign(lod, meshSettings(value))
@@ -2188,7 +2262,11 @@ function loadSettings(value) {
   $('bill').disabled = $('atlas').disabled = lod.system === 'none'
 }
 function snapshot() {
-  return designer.active ? designer.project() : woods.active ? woods.project() : plantProject({ ...recipe }, settings())
+  return designer.active
+    ? designer.project()
+    : woods.active
+      ? woods.project()
+      : plantProject({ ...recipe }, settings())
 }
 async function openProject(project) {
   pencil?.done()
@@ -2202,7 +2280,10 @@ async function openProject(project) {
   await current
 }
 const projects = projectsPanel({
-  snapshot, open: openProject, notify, pause: () => timeline?.pause(),
+  snapshot,
+  open: openProject,
+  notify,
+  pause: () => timeline?.pause(),
   canRemember: () => !designer.editing && !designer.active,
 })
 $('save').onclick = () => {
@@ -2214,7 +2295,9 @@ $('save').onclick = () => {
     return notify('Scene exceeds 32 MiB. Reduce embedded meshes before saving.', true)
   download(json, filename() + '.json')
   if (project.kind === 'treegen-plant' && !designer.editing)
-    rememberTree(project).catch(() => notify('File downloaded. Saved Trees is unavailable in this browser.'))
+    rememberTree(project).catch(() =>
+      notify('File downloaded. Saved Trees is unavailable in this browser.'),
+    )
 }
 $('open').onclick = () => $('file').click()
 $('file').onchange = async (e) => {
