@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { BufferGeometry, Float32BufferAttribute } from 'three'
 import { assetCatalog, compareStudy, createTree, rules, studyReference } from '../src/index.js'
 import { collections } from '../editor/catalog.js'
+import { studyMatch } from '../src/studies/matches.js'
 import { surfaceBounds, stemDiameter } from '../src/studies/measure.js'
 import { fieldHeights, context } from '../src/studies/sources.js'
 import { observations } from '../src/studies/observations.js'
@@ -18,6 +19,7 @@ test('each asset belongs to one evidence collection, with no orphan or fabricate
   const groups = [collections.studyTaxa, collections.studyContext, collections.studyGaps]
   for (const a of assetCatalog) {
     const r = studyReference(a.name)
+    assert.equal(studyMatch(a.name), r.match)
     const group = r.match === 'none' ? 2 : r.match === 'taxon' ? 0 : 1
     assert.equal(groups.filter((g) => Object.hasOwn(g, a.name)).length, 1)
     assert.ok(Object.hasOwn(groups[group], a.name))

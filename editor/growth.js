@@ -1,5 +1,4 @@
 import { growthDefaults, growthLimits, growthSettings, soils, terrain } from '../src/growth-settings.js'
-import { studyReference } from '../src/studies/index.js'
 import { waterCapacity, sources } from '../src/studies/sources.js'
 import { simulateGrowth } from '../src/growth.js'
 import { choice, slider } from './controls.js'
@@ -97,7 +96,10 @@ export function growthPanel(root, target, { change, begin, commit, forest = fals
     if (site.hidden) {
       delete target.growth
       change(true)
-    } else submit(true)
+    } else {
+      appendHabitat()
+      submit(true)
+    }
   }
   function value(label, key, unit = '') {
     return slider(
@@ -172,10 +174,20 @@ export function growthPanel(root, target, { change, begin, commit, forest = fals
   menu('Soil', 'soil', soils)
   const storage = document.createElement('p')
   site.append(storage)
-  const habitat = !forest && target.species && studyReference(target.species).habitat
-  if (habitat) {
-    const ranks = ['light', 'moisture', 'nutrients'].filter((key) => habitat[key] != null)
-    if (ranks.length) {
+  let habitatRequested = false
+  async function appendHabitat() {
+    if (forest || !target.species || habitatRequested) return
+    habitatRequested = true
+    try {
+      const { studyReference } = await import('../src/studies/index.js')
+      const habitat = studyReference(target.species).habitat
+      if (!habitat || !site.isConnected) return
+      if (site.hidden) {
+        habitatRequested = false
+        return
+      }
+      const ranks = ['light', 'moisture', 'nutrients'].filter((key) => habitat[key] != null)
+      if (!ranks.length) return
       const p = document.createElement('p')
       const a = document.createElement('a')
       a.href = sources.habitat[1]
@@ -190,6 +202,8 @@ export function growthPanel(root, target, { change, begin, commit, forest = fals
           '. These ranks describe habitat and do not convert directly to slider values.',
       )
       site.append(p)
+    } catch {
+      habitatRequested = false
     }
   }
   menu('Terrain', 'terrain', terrain)
@@ -204,6 +218,7 @@ export function growthPanel(root, target, { change, begin, commit, forest = fals
     : 'Height and radius below set the adult baseline. The curve estimates seasonal growth from year one.'
   site.append(help)
   update()
+  if (!site.hidden) appendHabitat()
   return {
     pause,
     update,

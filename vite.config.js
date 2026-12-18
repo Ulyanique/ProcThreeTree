@@ -13,6 +13,19 @@ export default {
       },
     },
     {
+      // Keep the package's synchronous study API intact for library consumers, but don't make
+      // the editor's root barrel eagerly pull its full evidence tables into the application chunk.
+      name: 'editor-lazy-study-data',
+      transform(code, id) {
+        if (!id.endsWith('/src/index.js')) return null
+        const output = code.replace(
+          "export { studyReference, compareStudy } from './studies/index.js'",
+          '',
+        )
+        return output === code ? null : output
+      },
+    },
+    {
       // The web build fetches heavy blobs on demand instead of embedding them in the initial
       // JavaScript: generation/forest/trace workers, the tree prompt model and baked bark
       // textures. The offline build drops this plugin and keeps every blob inline for file:// use.

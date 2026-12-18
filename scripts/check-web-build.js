@@ -48,9 +48,20 @@ assert.ok(
   workerChunks.length >= 3,
   `Expected the generation, forest planning, baking and trace workers as separate bundles, found ${workerChunks.length}`,
 )
+const studyChunk = [...emittedAssets].find((file) => file.startsWith('studies-') && file.endsWith('.js'))
+assert.ok(studyChunk, 'Detailed field observations must stay in their on-demand studies chunk')
+const studyCode = readFileSync('dist/assets/' + studyChunk, 'utf8')
 assert.ok(
-  jsBytes <= 7 * 1024 * 1024,
-  `Initial JavaScript is ${jsBytes} bytes; keep it below the 7 MiB budget or split it further`,
+  studyCode.includes('Abies alba\":{tallo:{heightM:28'),
+  'The deferred studies chunk must contain the field observations',
+)
+assert.ok(
+  !js.includes('Abies alba\":{tallo:{heightM:28'),
+  'The initial JavaScript must not embed the field observation table',
+)
+assert.ok(
+  jsBytes <= 4 * 1024 * 1024,
+  `Initial JavaScript is ${jsBytes} bytes; keep it below the 4 MiB budget or split it further`,
 )
 
 console.log(
