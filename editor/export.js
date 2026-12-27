@@ -8,11 +8,6 @@ import { exportCutout } from './preferences.js'
 import { setLeafOpacity } from '../src/leaf-opacity.js'
 import { createTreeColliders, createMeshLOD, planTreeLODs } from '../src/index.js'
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
-import { FBXExporter } from '@comfyorg/fbx-exporter-three'
-import { PLYExporter } from 'three/addons/exporters/PLYExporter.js'
-import { STLExporter } from 'three/addons/exporters/STLExporter.js'
-import { USDZExporter } from 'three/addons/exporters/USDZExporter.js'
 import * as T from 'three'
 import { zipSync, strToU8, strFromU8 } from 'fflate'
 
@@ -168,6 +163,7 @@ function collarMaterial(bark, images) {
 }
 
 export async function glb(tree, binary = true, collision = null, animations = []) {
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
   const group = standaloneGroup(tree, collision)
   const data = await new GLTFExporter().parseAsync(group, {
     binary,
@@ -180,6 +176,7 @@ export async function glb(tree, binary = true, collision = null, animations = []
 // Custom foliage stays instanced in the GLB. Convert only the original
 // bark textures, keeping the caller's unit leaf and material untouched.
 export async function customLeafGLB(source, leaves) {
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
   const group = standaloneGroup({
     name: source.name,
     recipe: source.recipe,
@@ -200,15 +197,23 @@ export async function meshFile(tree, format) {
   const group = exportGroup(tree, null, format === 'usdz')
   group.updateMatrixWorld(true)
   switch (format) {
-    case 'fbx':
+    case 'fbx': {
+      const { FBXExporter } = await import('@comfyorg/fbx-exporter-three')
       // FBX base unit is a centimetre. One source unit is a metre.
       return new FBXExporter().parseSync(group, { unitScale: 100 })
-    case 'usdz':
+    }
+    case 'usdz': {
+      const { USDZExporter } = await import('three/addons/exporters/USDZExporter.js')
       return new USDZExporter().parseAsync(group, { maxTextureSize: 4096 })
-    case 'ply':
+    }
+    case 'ply': {
+      const { PLYExporter } = await import('three/addons/exporters/PLYExporter.js')
       return new PLYExporter().parse(group, null, { binary: true, littleEndian: true })
-    case 'stl':
+    }
+    case 'stl': {
+      const { STLExporter } = await import('three/addons/exporters/STLExporter.js')
       return new STLExporter().parse(group, { binary: true }).buffer
+    }
     default:
       throw Error('Unsupported model format')
   }
@@ -448,6 +453,7 @@ export async function lodBundle(renderer, tree, atlas, options = {}, progress = 
   if (shared) {
     // Separate glTF scenes let viewers show a single default mesh. Other
     // levels reuse exactly the same material, sampler and image resources.
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
     const binary = await new GLTFExporter().parseAsync(scenes, {
       binary: true,
       includeCustomExtensions: true,

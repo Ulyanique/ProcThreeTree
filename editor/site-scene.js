@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { createRootSite } from '../src/root-site.js'
 import { generateMaps } from '../src/maps.js'
 import { canvasMaterial, standaloneGroup } from './export.js'
@@ -91,6 +90,7 @@ export async function siteGLB(model, sourceIndex = null) {
       group.add(supports)
       group.userData.treegenPlacement = { ...layout, space: 'tree' }
     }
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
     return await new GLTFExporter().parseAsync(group, { binary: true, includeCustomExtensions: true })
   } finally {
     site.dispose()

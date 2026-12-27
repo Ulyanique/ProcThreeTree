@@ -1,14 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 const read = (path) => readFileSync(path, 'utf8')
-const result = read('dist/index.html')
+const offline = 'dist/offline/'
+const result = read(offline + 'index.html')
   .replace(
     /<link rel="stylesheet" crossorigin href="([^"]+)">/,
-    (_, path) => '<style>' + read('dist/' + path) + '</style>',
+    (_, path) => '<style>' + read(offline + path) + '</style>',
   )
   .replace(
     /<script type="module" crossorigin src="([^"]+)"><\/script>/,
     (_, path) =>
-      '<script type="module">' + read('dist/' + path).replace(/<\/script/gi, '<\\/script') + '</script>',
+      '<script type="module">' + read(offline + path).replace(/<\/script/gi, '<\\/script') + '</script>',
   )
 const licenses = [
   'three',
@@ -22,8 +23,15 @@ const licenses = [
   .join('\n')
 const notices =
   '\n<!--\n' +
-  [read('LICENSE'), read('src/studies/NOTICE.md'), read('editor/tree-prompt/NOTICE.md'),
-    read('editor/tree-prompt/LICENSE-2.0.txt'), licenses].join('\n').replaceAll('--', '- -') +
+  [
+    read('LICENSE'),
+    read('src/studies/NOTICE.md'),
+    read('editor/tree-prompt/NOTICE.md'),
+    read('editor/tree-prompt/LICENSE-2.0.txt'),
+    licenses,
+  ]
+    .join('\n')
+    .replaceAll('--', '- -') +
   '\n-->'
 writeFileSync('dist/index.html', read('dist/index.html') + notices)
 writeFileSync('dist/TreeGen.html', result + notices)

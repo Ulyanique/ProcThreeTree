@@ -1,5 +1,4 @@
 import { shaderTools } from './shader/tools.js'
-import { compareStudy, studyReference } from '../src/studies/index.js'
 import { svg } from './icons.js'
 import './tools.css'
 import { limits, options, plantLimits } from '../src/rules.js'
@@ -167,7 +166,8 @@ export function studioTools({
         offset: number(0, assetCatalog.length, 'integer'),
       },
       readOnly: true,
-      run: ({ search, kind, offset = 0, limit = 10 }) => {
+      run: async ({ search, kind, offset = 0, limit = 10 }) => {
+        const { studyReference } = await import('../src/studies/index.js')
         const matches = findAssets({ search, kind })
         return {
           total: matches.length,
@@ -188,9 +188,12 @@ export function studioTools({
         'Inspect the current view, recipe and wind. Set study to compare the base mesh with field references without editing it.',
       properties: { study: { type: 'boolean' } },
       readOnly: true,
-      run: ({ study } = {}) => {
+      run: async ({ study } = {}) => {
         const result = state()
-        if (study) result.study = compareStudy(result.model)
+        if (study) {
+          const { compareStudy } = await import('../src/studies/index.js')
+          result.study = compareStudy(result.model)
+        }
         return result
       },
     },

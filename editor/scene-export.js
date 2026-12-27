@@ -5,7 +5,6 @@ import { readScene, sceneByteLimit } from './scene-document.js'
 import { sceneGLB, scenePrototypes } from './scene-export-glb.js'
 import { makeManifest } from './engines/manifest.js'
 import { godot } from './engines/godot.js'
-import { blender } from './engines/blender.js'
 import { sceneFolders, unity, unreal } from './engines/game.js'
 import { readTargets } from './scene-export-player.js'
 import playerSource from './scene-export-player.js?raw'
@@ -79,7 +78,7 @@ through runtime.js and use the keyboard bindings configured in the project.
 // runtimeSource is a build-owned, self-contained factory expression, e.g.
 // (() => { ...bundled blueprint interpreter...; return createRuntime })().
 // Only Studio's trusted bundle goes into the module. User data stays in JSON.
-const engines = { Godot: godot, Unity: unity, Unreal: unreal, Blender: blender }
+const engines = { Godot: godot, Unity: unity, Unreal: unreal }
 
 function componentFiles(scene, platform, modelFor) {
   const files = {}
@@ -92,7 +91,8 @@ function componentFiles(scene, platform, modelFor) {
     const prefab = prefabs.find((p) => p.model === id)
     const model = prefab && modelFor?.(prefab.id)
     return {
-      id, path,
+      id,
+      path,
       pivot: model?.pivot.toArray(),
       clips: model?.clips.map(({ name, duration, sourceIndex }) => ({ name, duration, sourceIndex })),
     }
@@ -147,23 +147,36 @@ export async function sceneArchive(ctx, player = playerSource, platform = 'Web')
     bakeMaterial: ctx.bakeMaterial,
   }
   const clusters = validated.quality.lod?.mode === 'meshlets'
-  const conversion = !clusters ? '' : platform === 'Unreal'
-    ? '\nMeshlets only: the importer requests Nanite for tree static meshes. Use a Nanite-capable project and opaque or masked materials. Unreal rebuilds its own clusters.\n'
-    : `\nMeshlets only: procedural trees use indexed groups of adjacent meshlets in ${platform}, not hardware mesh shaders. No TreeGen LOD swaps or billboards. Props and terrain are unchanged.\n`
+  const conversion = !clusters
+    ? ''
+    : platform === 'Unreal'
+      ? '\nMeshlets only: the importer requests Nanite for tree static meshes. Use a Nanite-capable project and opaque or masked materials. Unreal rebuilds its own clusters.\n'
+      : `\nMeshlets only: procedural trees use indexed groups of adjacent meshlets in ${platform}, not hardware mesh shaders. No TreeGen LOD swaps or billboards. Props and terrain are unchanged.\n`
   if (platform !== 'Web') {
-    if (!Object.hasOwn(engines, platform)) throw Error('Unknown export target.')
+    if (!Object.hasOwn(engines, platform) && platform !== 'Blender')
+      throw Error('Unknown export target.')
+    if (!ctx.templates && typeof ctx.loadTemplates !== 'function')
+      throw Error('Engine templates are missing from this Studio build.')
+    const templates = ctx.templates ?? (await ctx.loadTemplates())
     const { files: prototypes, models, levels } = await scenePrototypes(scene, assets)
     const folder = sceneFolders[platform] ?? ''
     const files = Object.fromEntries(
       Object.entries(prototypes).map(([name, data]) => [folder + name, data]),
     )
-    const manifest = makeManifest(validated, models, assets.camera, { levels, keyboard: platform !== 'Blender' })
-    const generated = engines[platform](manifest, ctx.templates, validated)
-    for (const [name, text] of Object.entries(generated)) files[name] = typeof text === 'string' ? strToU8(text) : text
+    const manifest = makeManifest(validated, models, assets.camera, {
+      levels,
+      keyboard: platform !== 'Blender',
+    })
+    const generated = await (platform === 'Blender'
+      ? import('./engines/blender.js').then(({ blender }) => blender(manifest, templates, validated))
+      : engines[platform](manifest, templates, validated))
+    for (const [name, text] of Object.entries(generated))
+      files[name] = typeof text === 'string' ? strToU8(text) : text
     files[folder + 'manifest.json'] = strToU8(JSON.stringify(manifest.data))
     files[folder + 'scene.json'] = json
     files['README.txt'] = strToU8(
-      generated['README.txt'] + conversion +
+      generated['README.txt'] +
+        conversion +
         `
 
 Reopen ${folder}scene.json in TreeGen Studio to edit the project.
@@ -172,7 +185,8 @@ Terrain is a coloured mesh. Studio light levels are converted to this engine. Ba
 lightmaps and shader graphs are not converted. Linear leaf tints are in manifest.json.
 Pixel and 360° modes include three mesh levels per tree with calibrated pixel thresholds.
 Default mode exports one mesh per tree prototype, not Studio's billboard cache.
-` + components.note,
+` +
+        components.note,
     )
     return zipSync({ ...files, ...components.files }, { level: 1 })
   }
@@ -203,7 +217,7 @@ export function install(ctx) {
   button.title = 'Export GLB, editable scene and Three.js player'
   const target = document.createElement('select')
   target.setAttribute('aria-label', 'Scene export target')
-  for (const name of ['Web', ...Object.keys(engines)]) target.add(new Option(name, name))
+  for (const name of ['Web', ...Object.keys(engines), 'Blender']) target.add(new Option(name, name))
   target.onchange = () => {
     button.title =
       target.value === 'Web'
@@ -234,8 +248,11 @@ export function install(ctx) {
       const zip = await sceneArchive(ctx, playerSource, platform)
       download(zip, platform === 'Web' ? 'TreeGen-Scene.zip' : `TreeGen-${platform}.zip`)
       const manual = ctx.current().entities.some((item) => item.components?.animator?.enabled)
-      ctx.notify(manual ? `${platform} exported with static poses. See README.txt to bind animations.` :
-        `${platform} scene exported. Unzip and follow README.txt.`)
+      ctx.notify(
+        manual
+          ? `${platform} exported with static poses. See README.txt to bind animations.`
+          : `${platform} scene exported. Unzip and follow README.txt.`,
+      )
     } catch (error) {
       ctx.notify('Scene export failed: ' + error.message)
     } finally {

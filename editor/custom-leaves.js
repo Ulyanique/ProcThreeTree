@@ -1,5 +1,4 @@
 import { DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { createLeafInstances } from '../src/leaf-transforms.js'
 import { createMeshLOD, planTreeLODs } from '../src/lod.js'
 import { customLeafGLB, download } from './export.js'
@@ -208,6 +207,7 @@ export function customLeaves(tree, options, filename) {
     perform(() => download(JSON.stringify(leafDocument(tree, options)), filename + '-leaves.json'))
   el('leaf').onclick = () =>
     perform(async () => {
+      const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
       const data = await new GLTFExporter().parseAsync(new Mesh(shape, mat), { binary: true })
       download(data, filename + '-leaf.glb')
     })

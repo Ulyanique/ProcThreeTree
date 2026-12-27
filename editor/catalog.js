@@ -4,7 +4,7 @@ import { natureGroups, newGroups } from '../src/nature/catalog.js'
 import { formations } from '../src/rocks/catalog.js'
 import { palettes } from '../src/plants/field.js'
 import { regions } from '../src/plants/regions.js'
-import { studyReference } from '../src/studies/index.js'
+import { studyMatch } from '../src/studies/matches.js'
 import {
   assetCatalog,
   countryCatalog,
@@ -51,7 +51,7 @@ export const natureCollections = {
 export const newCollections = Object.fromEntries(
   Object.entries(newGroups).map(([key, group]) => [key, byName(group.names)]),
 )
-const matches = assetCatalog.map(({ name }) => [name, studyReference(name).match])
+const matches = assetCatalog.map(({ name }) => [name, studyMatch(name)])
 const matched = (...types) =>
   byName(matches.filter(([, type]) => types.includes(type)).map(([name]) => name))
 const regional = (region, habitat) =>

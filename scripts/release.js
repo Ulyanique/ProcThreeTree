@@ -1,6 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { zipSync, unzipSync } from 'fflate'
 import { buildDocs, site, sitemap } from './docs.js'
@@ -16,7 +25,27 @@ if (
   throw Error('Run npm run build before packaging the current version')
 rmSync(output, { recursive: true, force: true })
 mkdirSync(output, { recursive: true })
-writeFileSync(join(output, 'index.html'), html)
+copyFileSync('dist/index.html', join(output, 'index.html'))
+cpSync('dist/assets', join(output, 'assets'), { recursive: true })
+const webAssets = readdirSync('dist/assets').map((file) => 'assets/' + file)
+const galleryAssets = webAssets.filter((file) => file.endsWith('.webp'))
+const galleryManifest = 'assets/GALLERY-SHA256SUMS'
+writeFileSync(
+  join(output, galleryManifest),
+  galleryAssets
+    .map(
+      (file) =>
+        createHash('sha256')
+          .update(readFileSync(join(output, file)))
+          .digest('hex') +
+        '  ' +
+        file +
+        '\n',
+    )
+    .join(''),
+)
+// Keep the cross-job manifest small; thumbnail files are content-addressed and have their own list.
+const checkedWebAssets = [...webAssets.filter((file) => !file.endsWith('.webp')), galleryManifest]
 const downloads = []
 function archive(filename, files) {
   const zipped = zipSync(files)
@@ -199,7 +228,7 @@ if (
   assets.some((file) => !links.some((m) => m[2] === file))
 )
   throw Error('Guide downloads do not match the release')
-const sums = ['index.html', ...assets, ...published]
+const sums = ['index.html', ...checkedWebAssets, ...assets, ...published]
   .map(
     (file) =>
       createHash('sha256')

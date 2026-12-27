@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { createForestModel } from '../src/forest/model.js'
 import { canvasFrom, exportGroup } from './export.js'
 import { tangentSpace } from './model-export.js'
@@ -108,7 +107,8 @@ function terrainCopy(source, shaded) {
     node.quaternion.copy(source.quaternion)
     node.scale.copy(source.scale)
   } else node.applyMatrix4(source.matrix)
-  for (const child of source.children) if (child.isMesh || child.isGroup) node.add(terrainCopy(child, shaded))
+  for (const child of source.children)
+    if (child.isMesh || child.isGroup) node.add(terrainCopy(child, shaded))
   return node
 }
 
@@ -354,6 +354,7 @@ async function withGeometry(
 
 export function sceneGLB(scene, assets) {
   return withGeometry(scene, assets, async (root) => {
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
     const exporter = new GLTFExporter()
     // Three r187 writes full orthographic spans. glTF xmag/ymag are half spans.
     exporter.register((writer) => ({
@@ -372,6 +373,7 @@ export function sceneGLB(scene, assets) {
 // prototype once, including its local prop offsets, and place it by manifest.
 export function scenePrototypes(scene, assets) {
   return withGeometry(scene, assets, async (root, ground) => {
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
     const models = new Map()
     const levels = new Map()
     const files = {}

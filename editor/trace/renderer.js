@@ -1,22 +1,6 @@
 import * as T from 'three'
 import { vertex, trace, display } from './shaders.js'
-
-export const skyNames = ['Clear sky', 'Overcast', 'Golden hour', 'Blue hour', 'Softbox studio']
-export const groundNames = ['Off', 'Studio matte', 'Grass', 'Earth', 'Sand', 'Snow']
-export const defaults = {
-  skyMode: 0,
-  floorMode: 2,
-  groundPower: 1,
-  skyRotation: 0,
-  sunSize: 1.5,
-  denoise: true,
-  bounces: 4,
-  samples: 128,
-  resolution: 0, // native drawing buffer
-  indirect: 1,
-  transmission: 0.36,
-  exposure: 0,
-}
+export { defaults, groundNames, skyNames } from './options.js'
 
 function pass(fragmentShader, additive = false) {
   const material = new T.ShaderMaterial({

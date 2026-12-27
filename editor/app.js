@@ -87,8 +87,7 @@ import {
   createTreeColliders,
   createMeshLOD,
 } from '../src/index.js'
-import { pathPreview } from './trace/preview.js'
-import { skyNames, groundNames } from './trace/renderer.js'
+import { defaults as traceDefaults, skyNames, groundNames } from './trace/options.js'
 import { generator } from './generate.js'
 import { studioLights, frame, floor, createScaleFigure, axes } from './studio.js'
 import silhouette from './images/human-silhouette.png?inline'
@@ -109,6 +108,10 @@ import {
 } from './export.js'
 import { enginePack, ptt } from './engine-pack.js'
 import { connectEngine } from './bridge.js'
+import { parseLaunchOptions } from './launch-options.js'
+import { createLazyPath } from './lazy-path.js'
+import { initialPresentation } from './initial-presentation.js'
+import { resizeRenderer, shouldRenderAfterResize } from './renderer-resize.js'
 import { rigPanel } from './rig-panel.js'
 import { robloxPanel } from './roblox-panel.js'
 import { createFrameLoop } from './frame-loop.js'
@@ -148,28 +151,38 @@ const studio = studioLights(scene),
   ground = floor(scene, studio.sun, renderer),
   scaleFigure = createScaleFigure(scene, silhouette, invalidate)
 const params = new URLSearchParams(location.search)
-const startOnBark = ['bark', 'join'].includes(params.get('view'))
+const launch = parseLaunchOptions(params, {
+  details: options.detail,
+  planeLayouts: cardLayouts,
+  shaderPresets,
+})
+const startOnBark = ['bark', 'join'].includes(launch.view)
 const initialLight = { angle: -48, elevation: startOnBark ? 17 : 48, power: 3.55, sky: 1.59 }
 const light = { ...initialLight, sky: 1.88, rimPower: 1.05, bounce: 0.86 }
 const traceLight = { ...initialLight }
-const path = pathPreview(
-  renderer,
-  camera,
-  traceLight,
-  (label, progress) => {
-    const chip = $('samples')
-    if (chip.textContent !== label) chip.textContent = label
-    chip.style.setProperty('--progress', Math.round(progress * 100) + '%')
-  },
-  (message) => {
-    meshMode()
-    notify(message)
-  },
-  () => frameLoop.invalidate(),
-)
+const { path, load: loadPathPreview } = createLazyPath({
+  defaults: traceDefaults,
+  loadPreview: () => import('./trace/preview.js').then(({ pathPreview }) => pathPreview),
+  createPreview: (pathPreview) =>
+    pathPreview(
+      renderer,
+      camera,
+      traceLight,
+      (label, progress) => {
+        const chip = $('samples')
+        if (chip.textContent !== label) chip.textContent = label
+        chip.style.setProperty('--progress', Math.round(progress * 100) + '%')
+      },
+      (message) => {
+        meshMode()
+        notify(message)
+      },
+      () => frameLoop.invalidate(),
+    ),
+})
 $('samples').onclick = () => path.pause()
 $('trace').onclick = async () => {
-  if (await ready()) traceMode()
+  if (await ready()) await traceMode()
 }
 const windSettings = { strength: 0.78, flutter: 1, flutterHz: 0, speed: 1, direction: 0 }
 let tree,
@@ -249,6 +262,10 @@ const ready = async () => {
 const busy = (flag) => {
   $('busy').hidden = !flag
   $('stage').setAttribute('aria-busy', String(flag))
+}
+const finishStartup = () => {
+  const loader = $('startupLoader')
+  if (loader) loader.hidden = true
 }
 
 const nextPaint = () =>
@@ -789,7 +806,7 @@ function rebuild(fit = false) {
   busy(true)
   const then = performance.now()
   current = generate(snapshot)
-    .then((result) => {
+    .then(async (result) => {
       if (!result) return
       if (tree && (!atlasView || !sameSpecies || timeline?.playing || lod.system === 'none'))
         meshMode(true, true)
@@ -810,7 +827,9 @@ function rebuild(fit = false) {
       $('shaderWind').disabled = $('rig').disabled = isRigid(tree.recipe)
       $('leafTransforms').disabled = !tree.children[1].geometry.leafFrames?.length
       $('rig').title = $('rig').disabled ? 'Choose a tree or flexible plant for a skeleton' : ''
-      if (path.active || (!previousHeight && params.get('view') === 'path')) path.prepare(tree)
+      const startInTrace = !previousHeight && params.get('view') === 'path'
+      if (startInTrace) await loadPathPreview()
+      if (path.active || startInTrace) path.prepare(tree)
       if (tab === 'scene') inspector()
       for (const child of tree.children) child.material.wireframe = $('wire').classList.contains('lit')
       // Read the live pose after the worker finishes so input during generation counts.
@@ -858,12 +877,14 @@ function rebuild(fit = false) {
         // frame loop has not drawn its first view of the model yet.
         effects.enable(effectsAvailable())
         busy(false)
+        finishStartup()
         if (previousHeight) projects.remember()
       }
     })
     .catch((e) => {
       if (current === job) {
         busy(false)
+        finishStartup()
         notify('Generation failed. ' + e.message)
         if (tree) {
           recipe = { ...tree.recipe }
@@ -912,8 +933,8 @@ function step(from, to) {
   loadSettings(edit.settings)
   apply(edit.recipe, false)
 }
-$('undo').onclick = () => designer?.active ? designer.undo() : step(undo, redo)
-$('redo').onclick = () => designer?.active ? designer.redo() : step(redo, undo)
+$('undo').onclick = () => (designer?.active ? designer.undo() : step(undo, redo))
+$('redo').onclick = () => (designer?.active ? designer.redo() : step(redo, undo))
 $('reset').onclick = () =>
   apply({
     species: recipe.species,
@@ -1257,7 +1278,7 @@ function lodPanel(root) {
   return enabled
 }
 
-function traceMode() {
+async function traceMode() {
   if (!tree) return
   if (path.active) {
     $('sceneTab').click()
@@ -1266,6 +1287,12 @@ function traceMode() {
   meshMode()
   restMotion(['spin', 'wire', 'wind'])
   if (plantFocus && isolate && plantFocus !== 'bloom') resetView()
+  try {
+    await loadPathPreview()
+  } catch {
+    notify('Could not load path tracing. Reload the editor and try again.')
+    return
+  }
   path.prepare(tree)
   relight()
   if (path.active) {
@@ -1515,11 +1542,18 @@ function renderInspector() {
   }
   if (tab === 'shape') {
     if (phenologyId(recipe.species)) {
-      plantCalendar(root, recipe, 'calendarOn', (done) => {
-        clearTimeout(pending)
-        if (done) return rebuild()
-        pending = setTimeout(() => rebuild(), 110)
-      }, record, flush)
+      plantCalendar(
+        root,
+        recipe,
+        'calendarOn',
+        (done) => {
+          clearTimeout(pending)
+          if (done) return rebuild()
+          pending = setTimeout(() => rebuild(), 110)
+        },
+        record,
+        flush,
+      )
     }
     const habit = document.createElement('div')
     habit.id = 'habit'
@@ -2124,7 +2158,12 @@ const woods = forestController({
 })
 let specimenBeforeScene
 designer = sceneDesigner({
-  renderer, camera, controls, invalidate, notify, historyChanged: history,
+  renderer,
+  camera,
+  controls,
+  invalidate,
+  notify,
+  historyChanged: history,
   editRecipe(value) {
     specimenBeforeScene = { ...snapshotEdit(), undo: undo.splice(0), redo: redo.splice(0) }
     meshMode(true)
@@ -2180,7 +2219,11 @@ $('forest').onclick = () => {
   if (!woods.active) return enterForest()
 }
 const filename = () =>
-  designer.active ? 'scene' : woods.active ? woods.name : recipe.species.toLowerCase().replaceAll(' ', '-') + '-' + recipe.seed
+  designer.active
+    ? 'scene'
+    : woods.active
+      ? woods.name
+      : recipe.species.toLowerCase().replaceAll(' ', '-') + '-' + recipe.seed
 function loadSettings(value) {
   delete lod.thresholds
   Object.assign(lod, meshSettings(value))
@@ -2188,7 +2231,11 @@ function loadSettings(value) {
   $('bill').disabled = $('atlas').disabled = lod.system === 'none'
 }
 function snapshot() {
-  return designer.active ? designer.project() : woods.active ? woods.project() : plantProject({ ...recipe }, settings())
+  return designer.active
+    ? designer.project()
+    : woods.active
+      ? woods.project()
+      : plantProject({ ...recipe }, settings())
 }
 async function openProject(project) {
   pencil?.done()
@@ -2202,7 +2249,10 @@ async function openProject(project) {
   await current
 }
 const projects = projectsPanel({
-  snapshot, open: openProject, notify, pause: () => timeline?.pause(),
+  snapshot,
+  open: openProject,
+  notify,
+  pause: () => timeline?.pause(),
   canRemember: () => !designer.editing && !designer.active,
 })
 $('save').onclick = () => {
@@ -2214,7 +2264,9 @@ $('save').onclick = () => {
     return notify('Scene exceeds 32 MiB. Reduce embedded meshes before saving.', true)
   download(json, filename() + '.json')
   if (project.kind === 'treegen-plant' && !designer.editing)
-    rememberTree(project).catch(() => notify('File downloaded. Saved Trees is unavailable in this browser.'))
+    rememberTree(project).catch(() =>
+      notify('File downloaded. Saved Trees is unavailable in this browser.'),
+    )
 }
 $('open').onclick = () => $('file').click()
 $('file').onchange = async (e) => {
@@ -2507,8 +2559,7 @@ function resize() {
     h = host.clientHeight
   if (!w || !h) return
   const ratio = Math.min(devicePixelRatio, 2)
-  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
-  renderer.setSize(w, h, false)
+  const sizeChanged = resizeRenderer(renderer, w, h, ratio)
   const changed = camera.aspect !== w / h
   camera.aspect = w / h
   camera.updateProjectionMatrix()
@@ -2529,7 +2580,18 @@ function resize() {
     controls.update()
     rememberView('model')
   }
-  invalidate()
+  if (
+    shouldRenderAfterResize(sizeChanged, {
+      hidden: document.hidden,
+      hasTree: !!tree,
+      designerActive: designer?.active,
+    })
+  ) {
+    dirty = true
+    render(performance.now(), 0)
+  } else {
+    invalidate()
+  }
 }
 new ResizeObserver(resize).observe(host)
 controls.addEventListener('change', () => {
@@ -2546,73 +2608,45 @@ controls.addEventListener('start', () => {
   fitOnResize = false
   $('perspective').querySelector('span').textContent = 'Perspective'
 })
-const selected = resolveSpecies(params.get('species'))
-const collectionKey = params.get('collection')
-const initialPlanes = Object.hasOwn(cardLayouts, params.get('planes')) ? params.get('planes') : undefined
-if (['mobile', 'game'].includes(params.get('profile'))) lod.profile = params.get('profile')
+const selected = resolveSpecies(launch.species)
+const collectionKey = launch.collection
+const initialPlanes = launch.planes
+if (launch.profile) lod.profile = launch.profile
 const initial = library.items
 const preferred = selected || (collectionKey === 'global' ? 'Ginkgo' : null)
 const initialItem = initial.find((item) => item.name === preferred) ?? initial[0]
-const requestedSeed = params.get('seed')
 recipe = rules({
   species: initialItem?.name,
   ...presetOpacity(initialItem?.name),
-  shader: Object.hasOwn(shaderPresets, params.get('shader')) ? params.get('shader') : undefined,
+  shader: launch.shader,
   growth: growthFromURL(params),
   epiphytes: epiphytesFromURL(params),
   deadStubs: deadStubsFromURL(params),
   ...variantRecipe(initialItem, $('plantVariant').value),
-  ...(params.get('view') !== 'forest' && /^\d{1,6}$/.test(requestedSeed)
-    ? { seed: Number(requestedSeed) }
-    : {}),
+  ...(launch.seed === undefined ? {} : { seed: launch.seed }),
   planes: initialPlanes,
-  detail: options.detail.includes(params.get('detail'))
-    ? params.get('detail')
-    : specimenDetail(initialItem?.name),
+  detail: launch.detail ?? specimenDetail(initialItem?.name),
 })
 if (recipe.species === 'Monterey Cypress' && params.has('exposure')) {
   const value = Number(params.get('exposure'))
   if (Number.isFinite(value)) recipe = rules({ ...recipe, coastalExposure: value })
 }
-if (params.get('view') === 'path') tab = 'scene'
-if (params.get('view') === 'lod') tab = 'imp'
-if (
-  params.get('focus') === 'flower' &&
-  assetKind[recipe.species] === 'flower' &&
-  lod.profile === 'full'
-) {
-  recipe.detail = 'closeup'
-  plantFocus = 'bloom'
-}
-if (params.get('focus') === 'frond' && assetKind[recipe.species] === 'fern' && lod.profile === 'full') {
-  recipe.detail = 'closeup'
-  plantFocus = 'frond'
-}
-if (assetKind[recipe.species] === 'tree' && lod.profile === 'full' && !startOnBark) {
-  const focus = params.get('focus')
-  if (
-    focus === 'foliage' ||
-    (focus === 'bloom' && floweringShape(organShape(recipe))) ||
-    (focus === 'fruit' && fruitShape(organShape(recipe)))
-  ) {
-    recipe.detail = 'closeup'
-    plantFocus = focus === 'foliage' ? 'leaf' : 'organ'
-  }
-}
-if (startOnBark && !recipe.planes && !recipe.asset) {
-  tab = 'mat'
-  barkView = params.get('view')
-  recipe = rules({ ...recipe, detail: 'closeup', barkResolution: 1024 })
-}
-if (
-  params.get('view') === 'roots' &&
-  assetKind[recipe.species] === 'tree' &&
-  supportsSurfaceRoots(recipe.species, recipe.habit)
-) {
-  barkView = 'roots'
-  const value = params.get('surfaceRoots')
-  recipe = rules({ ...recipe, surfaceRoots: value?.trim() && Number.isFinite(+value) ? +value : 0.8 })
-}
+const presentation = initialPresentation({
+  launch,
+  recipe,
+  profile: lod.profile,
+  surfaceRoots: params.get('surfaceRoots'),
+  rules,
+  assetKind,
+  floweringShape,
+  fruitShape,
+  organShape,
+  supportsSurfaceRoots,
+})
+recipe = presentation.recipe
+tab = presentation.tab
+barkView = presentation.barkView
+plantFocus = presentation.plantFocus
 resize()
 rebuild(true)
 syncLibrary()
