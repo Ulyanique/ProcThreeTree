@@ -109,6 +109,7 @@ import {
 import { enginePack, ptt } from './engine-pack.js'
 import { connectEngine } from './bridge.js'
 import { parseLaunchOptions } from './launch-options.js'
+import { createLazyPath } from './lazy-path.js'
 import { rigPanel } from './rig-panel.js'
 import { robloxPanel } from './roblox-panel.js'
 import { createFrameLoop } from './frame-loop.js'
@@ -157,72 +158,26 @@ const startOnBark = ['bark', 'join'].includes(launch.view)
 const initialLight = { angle: -48, elevation: startOnBark ? 17 : 48, power: 3.55, sky: 1.59 }
 const light = { ...initialLight, sky: 1.88, rimPower: 1.05, bounce: 0.86 }
 const traceLight = { ...initialLight }
-let pathEngine, pathLoading
-const path = {
-  settings: { ...traceDefaults },
-  get active() {
-    return pathEngine?.active ?? false
-  },
-  get custom() {
-    return pathEngine?.custom ?? false
-  },
-  get running() {
-    return pathEngine?.running ?? false
-  },
-  prepare(...args) {
-    return pathEngine?.prepare(...args)
-  },
-  frame(...args) {
-    return pathEngine?.frame(...args)
-  },
-  invalidate(...args) {
-    return pathEngine?.invalidate(...args)
-  },
-  release(...args) {
-    return pathEngine?.release(...args)
-  },
-  snapshot(...args) {
-    return pathEngine?.snapshot(...args)
-  },
-  loadSky(...args) {
-    return pathEngine?.loadSky(...args)
-  },
-  pause(...args) {
-    return pathEngine?.pause(...args)
-  },
-  reset(...args) {
-    return pathEngine?.reset(...args)
-  },
-}
-function loadPathPreview() {
-  if (!pathLoading)
-    pathLoading = import('./trace/preview.js')
-      .then(({ pathPreview }) => {
-        pathEngine = pathPreview(
-          renderer,
-          camera,
-          traceLight,
-          (label, progress) => {
-            const chip = $('samples')
-            if (chip.textContent !== label) chip.textContent = label
-            chip.style.setProperty('--progress', Math.round(progress * 100) + '%')
-          },
-          (message) => {
-            meshMode()
-            notify(message)
-          },
-          () => frameLoop.invalidate(),
-        )
-        Object.assign(pathEngine.settings, path.settings)
-        path.settings = pathEngine.settings
-        return pathEngine
-      })
-      .catch((error) => {
-        pathLoading = null
-        throw error
-      })
-  return pathLoading
-}
+const { path, load: loadPathPreview } = createLazyPath({
+  defaults: traceDefaults,
+  loadPreview: () => import('./trace/preview.js').then(({ pathPreview }) => pathPreview),
+  createPreview: (pathPreview) =>
+    pathPreview(
+      renderer,
+      camera,
+      traceLight,
+      (label, progress) => {
+        const chip = $('samples')
+        if (chip.textContent !== label) chip.textContent = label
+        chip.style.setProperty('--progress', Math.round(progress * 100) + '%')
+      },
+      (message) => {
+        meshMode()
+        notify(message)
+      },
+      () => frameLoop.invalidate(),
+    ),
+})
 $('samples').onclick = () => path.pause()
 $('trace').onclick = async () => {
   if (await ready()) await traceMode()
