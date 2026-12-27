@@ -108,6 +108,7 @@ import {
 } from './export.js'
 import { enginePack, ptt } from './engine-pack.js'
 import { connectEngine } from './bridge.js'
+import { parseLaunchOptions } from './launch-options.js'
 import { rigPanel } from './rig-panel.js'
 import { robloxPanel } from './roblox-panel.js'
 import { createFrameLoop } from './frame-loop.js'
@@ -147,7 +148,12 @@ const studio = studioLights(scene),
   ground = floor(scene, studio.sun, renderer),
   scaleFigure = createScaleFigure(scene, silhouette, invalidate)
 const params = new URLSearchParams(location.search)
-const startOnBark = ['bark', 'join'].includes(params.get('view'))
+const launch = parseLaunchOptions(params, {
+  details: options.detail,
+  planeLayouts: cardLayouts,
+  shaderPresets,
+})
+const startOnBark = ['bark', 'join'].includes(launch.view)
 const initialLight = { angle: -48, elevation: startOnBark ? 17 : 48, power: 3.55, sky: 1.59 }
 const light = { ...initialLight, sky: 1.88, rimPower: 1.05, bounce: 0.86 }
 const traceLight = { ...initialLight }
@@ -2635,29 +2641,24 @@ controls.addEventListener('start', () => {
   fitOnResize = false
   $('perspective').querySelector('span').textContent = 'Perspective'
 })
-const selected = resolveSpecies(params.get('species'))
-const collectionKey = params.get('collection')
-const initialPlanes = Object.hasOwn(cardLayouts, params.get('planes')) ? params.get('planes') : undefined
-if (['mobile', 'game'].includes(params.get('profile'))) lod.profile = params.get('profile')
+const selected = resolveSpecies(launch.species)
+const collectionKey = launch.collection
+const initialPlanes = launch.planes
+if (launch.profile) lod.profile = launch.profile
 const initial = library.items
 const preferred = selected || (collectionKey === 'global' ? 'Ginkgo' : null)
 const initialItem = initial.find((item) => item.name === preferred) ?? initial[0]
-const requestedSeed = params.get('seed')
 recipe = rules({
   species: initialItem?.name,
   ...presetOpacity(initialItem?.name),
-  shader: Object.hasOwn(shaderPresets, params.get('shader')) ? params.get('shader') : undefined,
+  shader: launch.shader,
   growth: growthFromURL(params),
   epiphytes: epiphytesFromURL(params),
   deadStubs: deadStubsFromURL(params),
   ...variantRecipe(initialItem, $('plantVariant').value),
-  ...(params.get('view') !== 'forest' && /^\d{1,6}$/.test(requestedSeed)
-    ? { seed: Number(requestedSeed) }
-    : {}),
+  ...(launch.seed === undefined ? {} : { seed: launch.seed }),
   planes: initialPlanes,
-  detail: options.detail.includes(params.get('detail'))
-    ? params.get('detail')
-    : specimenDetail(initialItem?.name),
+  detail: launch.detail ?? specimenDetail(initialItem?.name),
 })
 if (recipe.species === 'Monterey Cypress' && params.has('exposure')) {
   const value = Number(params.get('exposure'))
@@ -2665,20 +2666,16 @@ if (recipe.species === 'Monterey Cypress' && params.has('exposure')) {
 }
 if (params.get('view') === 'path') tab = 'scene'
 if (params.get('view') === 'lod') tab = 'imp'
-if (
-  params.get('focus') === 'flower' &&
-  assetKind[recipe.species] === 'flower' &&
-  lod.profile === 'full'
-) {
+if (launch.focus === 'flower' && assetKind[recipe.species] === 'flower' && lod.profile === 'full') {
   recipe.detail = 'closeup'
   plantFocus = 'bloom'
 }
-if (params.get('focus') === 'frond' && assetKind[recipe.species] === 'fern' && lod.profile === 'full') {
+if (launch.focus === 'frond' && assetKind[recipe.species] === 'fern' && lod.profile === 'full') {
   recipe.detail = 'closeup'
   plantFocus = 'frond'
 }
 if (assetKind[recipe.species] === 'tree' && lod.profile === 'full' && !startOnBark) {
-  const focus = params.get('focus')
+  const focus = launch.focus
   if (
     focus === 'foliage' ||
     (focus === 'bloom' && floweringShape(organShape(recipe))) ||
