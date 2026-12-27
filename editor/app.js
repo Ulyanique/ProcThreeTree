@@ -111,6 +111,7 @@ import { connectEngine } from './bridge.js'
 import { parseLaunchOptions } from './launch-options.js'
 import { createLazyPath } from './lazy-path.js'
 import { initialPresentation } from './initial-presentation.js'
+import { resizeRenderer, shouldRenderAfterResize } from './renderer-resize.js'
 import { rigPanel } from './rig-panel.js'
 import { robloxPanel } from './roblox-panel.js'
 import { createFrameLoop } from './frame-loop.js'
@@ -2558,8 +2559,7 @@ function resize() {
     h = host.clientHeight
   if (!w || !h) return
   const ratio = Math.min(devicePixelRatio, 2)
-  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
-  renderer.setSize(w, h, false)
+  const sizeChanged = resizeRenderer(renderer, w, h, ratio)
   const changed = camera.aspect !== w / h
   camera.aspect = w / h
   camera.updateProjectionMatrix()
@@ -2580,7 +2580,18 @@ function resize() {
     controls.update()
     rememberView('model')
   }
-  invalidate()
+  if (
+    shouldRenderAfterResize(sizeChanged, {
+      hidden: document.hidden,
+      hasTree: !!tree,
+      designerActive: designer?.active,
+    })
+  ) {
+    dirty = true
+    render(performance.now(), 0)
+  } else {
+    invalidate()
+  }
 }
 new ResizeObserver(resize).observe(host)
 controls.addEventListener('change', () => {
