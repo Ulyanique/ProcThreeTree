@@ -110,6 +110,7 @@ import { enginePack, ptt } from './engine-pack.js'
 import { connectEngine } from './bridge.js'
 import { parseLaunchOptions } from './launch-options.js'
 import { createLazyPath } from './lazy-path.js'
+import { initialPresentation } from './initial-presentation.js'
 import { rigPanel } from './rig-panel.js'
 import { robloxPanel } from './roblox-panel.js'
 import { createFrameLoop } from './frame-loop.js'
@@ -2619,41 +2620,22 @@ if (recipe.species === 'Monterey Cypress' && params.has('exposure')) {
   const value = Number(params.get('exposure'))
   if (Number.isFinite(value)) recipe = rules({ ...recipe, coastalExposure: value })
 }
-if (params.get('view') === 'path') tab = 'scene'
-if (params.get('view') === 'lod') tab = 'imp'
-if (launch.focus === 'flower' && assetKind[recipe.species] === 'flower' && lod.profile === 'full') {
-  recipe.detail = 'closeup'
-  plantFocus = 'bloom'
-}
-if (launch.focus === 'frond' && assetKind[recipe.species] === 'fern' && lod.profile === 'full') {
-  recipe.detail = 'closeup'
-  plantFocus = 'frond'
-}
-if (assetKind[recipe.species] === 'tree' && lod.profile === 'full' && !startOnBark) {
-  const focus = launch.focus
-  if (
-    focus === 'foliage' ||
-    (focus === 'bloom' && floweringShape(organShape(recipe))) ||
-    (focus === 'fruit' && fruitShape(organShape(recipe)))
-  ) {
-    recipe.detail = 'closeup'
-    plantFocus = focus === 'foliage' ? 'leaf' : 'organ'
-  }
-}
-if (startOnBark && !recipe.planes && !recipe.asset) {
-  tab = 'mat'
-  barkView = params.get('view')
-  recipe = rules({ ...recipe, detail: 'closeup', barkResolution: 1024 })
-}
-if (
-  params.get('view') === 'roots' &&
-  assetKind[recipe.species] === 'tree' &&
-  supportsSurfaceRoots(recipe.species, recipe.habit)
-) {
-  barkView = 'roots'
-  const value = params.get('surfaceRoots')
-  recipe = rules({ ...recipe, surfaceRoots: value?.trim() && Number.isFinite(+value) ? +value : 0.8 })
-}
+const presentation = initialPresentation({
+  launch,
+  recipe,
+  profile: lod.profile,
+  surfaceRoots: params.get('surfaceRoots'),
+  rules,
+  assetKind,
+  floweringShape,
+  fruitShape,
+  organShape,
+  supportsSurfaceRoots,
+})
+recipe = presentation.recipe
+tab = presentation.tab
+barkView = presentation.barkView
+plantFocus = presentation.plantFocus
 resize()
 rebuild(true)
 syncLibrary()
